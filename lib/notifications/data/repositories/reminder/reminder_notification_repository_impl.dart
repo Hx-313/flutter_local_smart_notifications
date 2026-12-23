@@ -1,10 +1,5 @@
-// ignore_for_file: unused_field
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_local_smart_notifications/notifications/domain/entities/scheduled_notification.dart';
-import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/config/notification_channel_config.dart';
@@ -12,12 +7,14 @@ import '../../../core/config/notification_config.dart';
 import '../../../domain/entities/notification_result.dart';
 import '../../../domain/entities/reminder_notification.dart';
 import '../../../domain/entities/routing_event.dart';
+import '../../../domain/entities/scheduled_notification.dart';
 import '../../../domain/failures/notification_failure.dart';
 import '../../../domain/repositories/i_notification_logger.dart';
 import '../../../domain/repositories/i_notification_storage.dart';
 import '../../../domain/repositories/i_permission_repository.dart';
 import '../../../domain/repositories/i_reminder_notification_repository.dart';
 import '../../routing/notification_response_codec.dart';
+import '../../timezone/local_timezone.dart';
 
 class ReminderNotificationRepositoryImpl
     implements IReminderNotificationRepository {
@@ -34,48 +31,6 @@ class ReminderNotificationRepositoryImpl
     required this._plugin,
     required this._permissions,
   });
-
-  @override
-  Future<NotificationResult<void>> initialize() async {
-    try {
-      tz_data.initializeTimeZones();
-      final timezone = await FlutterTimezone.getLocalTimezone();
-      tz.setLocalLocation(tz.getLocation(timezone.identifier));
-
-      final previousTimezone = await _storage.getLastKnownTimezone();
-      if (previousTimezone.isFailure) {
-        return NotificationFailureResult(previousTimezone.failureOrNull!);
-      }
-      final savedTimezone = await _storage.saveLastKnownTimezone(
-        timezone.identifier,
-      );
-      if (savedTimezone.isFailure) return savedTimezone;
-
-      final changed =
-          previousTimezone.valueOrNull != null &&
-          previousTimezone.valueOrNull != timezone.identifier;
-      if (changed) {
-        final rescheduled = await _reschedulePersisted(wallClockOnly: true);
-        if (rescheduled.isFailure) return rescheduled;
-      }
-
-      _logger.info('Reminder repository initialized: ${timezone.identifier}');
-      return const NotificationSuccess(null);
-    } catch (error, stackTrace) {
-      _logger.error(
-        'Failed to initialize reminder timezone',
-        error,
-        stackTrace,
-      );
-      return NotificationFailureResult(
-        ProviderInitializationFailure(
-          'Reminder timezone initialization failed',
-          error,
-          stackTrace,
-        ),
-      );
-    }
-  }
 
   @override
   Future<NotificationResult<void>> showInstant(
@@ -132,7 +87,7 @@ class ReminderNotificationRepositoryImpl
         return await showInstant(reminder);
       }
 
-      final scheduledTz = _toTimezone(
+      final scheduledTz = resolveScheduledTime(
         reminder.scheduledTime!,
         reminder.semantics,
       );
@@ -204,26 +159,6 @@ class ReminderNotificationRepositoryImpl
     }
   }
 
-  tz.TZDateTime _toTimezone(
-    DateTime value,
-    NotificationScheduleSemantics semantics,
-  ) {
-    if (semantics == NotificationScheduleSemantics.absoluteInstant) {
-      return tz.TZDateTime.from(value, tz.local);
-    }
-    return tz.TZDateTime(
-      tz.local,
-      value.year,
-      value.month,
-      value.day,
-      value.hour,
-      value.minute,
-      value.second,
-      value.millisecond,
-      value.microsecond,
-    );
-  }
-
   @override
   Future<NotificationResult<void>> cancel(int id) async {
     try {
@@ -259,49 +194,49 @@ class ReminderNotificationRepositoryImpl
   }
 
   @override
-  Future<NotificationResult<void>> rescheduleAllPersisted() =>
-      _reschedulePersisted();
-
-  Future<NotificationResult<void>> _reschedulePersisted({
-    bool wallClockOnly = false,
+  Future<NotificationResult<void>> restore({
+    required bool timezoneChanged,
   }) async {
+    final restoreAll = _config.reminderConfig.persistAcrossReboot;
+    if (!restoreAll && !timezoneChanged) return const NotificationSuccess(null);
     try {
       final result = await _storage.getAllReminders();
       if (result.isFailure) {
-        return NotificationFailureResult(
-          result.failureOrNull ?? const UnknownFailure('Storage error'),
-        );
+        return NotificationFailureResult(result.failureOrNull!);
       }
 
       for (final reminder in result.valueOrNull!) {
-        if (wallClockOnly &&
+        if (!restoreAll &&
             reminder.semantics !=
                 NotificationScheduleSemantics.localWallClock) {
           continue;
         }
 
-        final dt = reminder.scheduledTime;
+        final id = reminder.payload.id;
+        final time = reminder.scheduledTime;
         final isFuture =
-            dt != null &&
-            (reminder.semantics == NotificationScheduleSemantics.localWallClock
-                ? _toTimezone(
-                    dt,
-                    reminder.semantics,
-                  ).isAfter(tz.TZDateTime.now(tz.local))
-                : dt.isAfter(DateTime.now()));
-        if (isFuture) {
-          final scheduled = await schedule(reminder);
-          if (scheduled.isFailure) return scheduled;
-        } else {
-          final removed = await _storage.removeReminder(reminder.payload.id);
-          if (removed.isFailure) return removed;
+            time != null &&
+            resolveScheduledTime(
+              time,
+              reminder.semantics,
+            ).isAfter(tz.TZDateTime.now(tz.local));
+        // One reminder that cannot be restored, for example because exact-alarm
+        // access was revoked, must not disable notifications altogether. Its
+        // record is kept so that the next initialization retries it.
+        final restored = isFuture
+            ? await schedule(reminder)
+            : await _storage.removeReminder(id);
+        if (restored.isFailure) {
+          _logger.warning(
+            'Could not restore reminder $id: ${restored.failureOrNull}',
+          );
         }
       }
 
       return const NotificationSuccess(null);
     } catch (e, s) {
       return NotificationFailureResult(
-        UnknownFailure('Reschedule failed', e, s),
+        SchedulingFailure('Restoring reminders failed', e, s),
       );
     }
   }
@@ -334,9 +269,10 @@ class ReminderNotificationRepositoryImpl
       channelDescription: channel.description,
       importance: Importance.max,
       priority: Priority.max,
-      playSound: true,
+      playSound: !reminder.payload.silent && channel.playSound,
+      silent: reminder.payload.silent,
       sound: androidSound,
-      enableVibration: true,
+      enableVibration: channel.enableVibration,
       vibrationPattern: channel.vibrationPattern != null
           ? Int64List.fromList(channel.vibrationPattern!)
           : Int64List.fromList([0, 1000, 500, 1000]),
@@ -354,9 +290,11 @@ class ReminderNotificationRepositoryImpl
     final ios = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
-      presentSound: true,
+      presentSound: !reminder.payload.silent && channel.playSound,
       sound: hasSound ? soundName : null,
-      interruptionLevel: InterruptionLevel.critical,
+      interruptionLevel: _config.permissionConfig.requestCriticalAlert
+          ? InterruptionLevel.critical
+          : InterruptionLevel.timeSensitive,
     );
 
     return NotificationDetails(android: android, iOS: ios);

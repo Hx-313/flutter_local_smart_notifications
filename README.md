@@ -82,9 +82,10 @@ It does **not** fetch remote messages. Pair it with a separate push adapter if a
 ## Requirements
 
 - Flutter `3.50.0` or newer
-- Dart `3.12.0` or newer
+- Dart `3.13.0` or newer (included with Flutter `3.50.0`)
 - Android compile SDK 37 or newer (when building for Android)
 - Java 17 and core-library desugaring (Android)
+- Swift Package Manager (iOS); CocoaPods-only projects are not supported by `app_settings`
 - A real device or emulator for delivery tests. Unit and widget tests can run without a notification-capable device.
 
 ## Installation
@@ -93,7 +94,7 @@ Add the package to your app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_local_smart_notifications: ^0.2.0
+  flutter_local_smart_notifications: ^0.3.0
 ```
 
 Then fetch dependencies:
@@ -104,7 +105,7 @@ flutter pub get
 
 ### Native setup
 
-Native setup is **required** before testing on a device. This package intentionally does not modify your Android manifest, Gradle files, iOS Podfile, or iOS project settings, because every app has different product requirements.
+Native setup is **required** before testing on a device. This package intentionally does not modify your Android manifest, Gradle files, or iOS project settings, because every app has different product requirements.
 
 See [doc/SETUP.md](doc/SETUP.md) for:
 
@@ -112,7 +113,7 @@ See [doc/SETUP.md](doc/SETUP.md) for:
 - Exact-alarm access and Google Play policy considerations
 - Java 17, compile SDK 37, and desugaring
 - Android launcher and notification resources, and custom sounds
-- iOS permission-handler configuration
+- iOS Swift Package Manager and interruption-level configuration
 - iOS's pending-notification limit
 - The platform verification matrix
 
@@ -365,7 +366,7 @@ semantics: NotificationScheduleSemantics.absoluteInstant,
 | `localWallClock` | Habits, medication, morning check-ins, and other time-of-day reminders |
 | `absoluteInstant` | Deadlines, expiry moments, and events tied to one global instant |
 
-Persistent wall-clock reminders are re-synchronized after the package detects a device time-zone change during initialization.
+Pending wall-clock notifications and reminders are moved to the new time zone the next time the service initializes after a device time-zone change. Until the app is opened, they keep their original time zone.
 
 #### Exact versus inexact timing
 
@@ -444,7 +445,7 @@ Put a route and any small JSON-like values in `NotificationPayload.data`. This w
 | `actionId` | The tapped action, when an action caused the event. |
 | `data` | The original payload data. |
 | `source` | `local`, `scheduled`, or `reminder`. |
-| `interaction` | `tap`, `action`, `dismiss`, or `timeout`. |
+| `interaction` | `tap` or `action`. `dismiss` and `timeout` are reserved and are not emitted yet. |
 | `timestamp` | When the routing event was created. |
 
 Background callbacks cannot access the singleton or in-memory UI state. The package persists the event first and delivers it through `onRoutingEvent` after the next initialization.
@@ -466,6 +467,8 @@ await NotificationService.instance.cancelAllScheduled();
 await NotificationService.instance.cancelAllReminders();
 await NotificationService.instance.cancelAll();
 ```
+
+`cancelAllScheduled` cancels pending scheduled notifications and keeps reminders and already visible notifications. `cancelAll` clears everything.
 
 `cancelNotification` cancels the matching notification through the enabled local and scheduled providers. Use the provider-specific methods when you want the intent to be explicit.
 
@@ -549,6 +552,8 @@ flutter test
 ## Limitations
 
 - Remote push notifications are not supported.
+- Dismissals and timeouts are not reported through `onRoutingEvent`.
+- A persisted reminder that can no longer be scheduled is logged and retried on the next initialization; it does not make initialization fail.
 - Android manifest entries and iOS project settings are not added to your app automatically.
 - Exact schedules are never silently downgraded to inexact schedules.
 - Dart code cannot run immediately after an Android reboot. Native boot restoration plus next-launch reconciliation are used instead.

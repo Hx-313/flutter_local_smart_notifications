@@ -13,6 +13,7 @@ import '../../data/repositories/scheduled/scheduled_notification_repository_impl
     as scheduled_repo;
 import '../../data/routing/routing_event_bus.dart';
 import '../../data/storage/notification_storage_impl.dart';
+import '../../data/timezone/local_timezone.dart';
 import '../../domain/entities/notification_result.dart';
 import '../../domain/failures/notification_failure.dart';
 import '../../domain/repositories/i_local_notification_repository.dart';
@@ -89,31 +90,10 @@ class NotificationServiceFactory {
         if (result.isFailure) return result;
       }
 
-      if (enabled.contains(NotificationFeature.localScheduled)) {
-        _scheduledRepo = scheduled_repo.ScheduledNotificationRepositoryImpl(
-          config: config,
-          logger: logger,
-          plugin: plugin,
-          permissions: _permissionRepo!,
-        );
-        final result = await _scheduledRepo!.initialize();
+      if (enabled.contains(NotificationFeature.localScheduled) ||
+          enabled.contains(NotificationFeature.localReminder)) {
+        final result = await _initializeScheduling(enabled);
         if (result.isFailure) return result;
-      }
-
-      if (enabled.contains(NotificationFeature.localReminder)) {
-        _reminderRepo = reminder_repo.ReminderNotificationRepositoryImpl(
-          config: config,
-          storage: storage,
-          logger: logger,
-          plugin: plugin,
-          permissions: _permissionRepo!,
-        );
-        final result = await _reminderRepo!.initialize();
-        if (result.isFailure) return result;
-        if (config.reminderConfig.persistAcrossReboot) {
-          final restore = await _reminderRepo!.rescheduleAllPersisted();
-          if (restore.isFailure) return restore;
-        }
       }
 
       final pendingEvents = await storage.consumePendingRoutingEvents();
@@ -138,6 +118,50 @@ class NotificationServiceFactory {
         ),
       );
     }
+  }
+
+  Future<NotificationResult<void>> _initializeScheduling(
+    Set<NotificationFeature> enabled,
+  ) async {
+    final timezone = await initializeLocalTimezone();
+    final previousTimezone = await storage.getLastKnownTimezone();
+    if (previousTimezone.isFailure) {
+      return NotificationFailureResult(previousTimezone.failureOrNull!);
+    }
+    final timezoneChanged =
+        previousTimezone.valueOrNull != null &&
+        previousTimezone.valueOrNull != timezone;
+
+    if (enabled.contains(NotificationFeature.localScheduled)) {
+      _scheduledRepo = scheduled_repo.ScheduledNotificationRepositoryImpl(
+        config: config,
+        storage: storage,
+        logger: logger,
+        plugin: plugin,
+        permissions: _permissionRepo!,
+      );
+      final result = await _scheduledRepo!.restore(
+        timezoneChanged: timezoneChanged,
+      );
+      if (result.isFailure) return result;
+    }
+
+    if (enabled.contains(NotificationFeature.localReminder)) {
+      _reminderRepo = reminder_repo.ReminderNotificationRepositoryImpl(
+        config: config,
+        storage: storage,
+        logger: logger,
+        plugin: plugin,
+        permissions: _permissionRepo!,
+      );
+      final result = await _reminderRepo!.restore(
+        timezoneChanged: timezoneChanged,
+      );
+      if (result.isFailure) return result;
+    }
+
+    // Saved last so that an interrupted restore is retried.
+    return storage.saveLastKnownTimezone(timezone);
   }
 
   Future<void> dispose() async {

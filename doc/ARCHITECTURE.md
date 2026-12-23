@@ -2,7 +2,7 @@
 
 ## Package boundary
 
-The package owns local notification delivery only. Its direct dependencies are `flutter_local_notifications`, `timezone`/`flutter_timezone`, `shared_preferences`, `permission_handler`, `device_info_plus`, and `app_settings`. Firebase and OneSignal are intentionally absent from the public API and dependency graph.
+The package owns local notification delivery only. Its direct dependencies are `flutter_local_notifications`, `timezone`/`flutter_timezone`, `shared_preferences`, `permission_handler`, `device_info_plus`, `app_settings`, and `material_ui` (default permission dialog). Firebase and OneSignal are intentionally absent from the public API and dependency graph.
 
 ## Runtime
 
@@ -22,7 +22,7 @@ All public operations return `NotificationResult<T>`. This keeps lifecycle, perm
 Scheduled notifications and reminders use `TZDateTime`.
 
 - `absoluteInstant` represents a fixed moment. A timezone change does not change its meaning.
-- `localWallClock` represents a local calendar time. The reminder store records it and the package re-schedules persistent wall-clock reminders after detecting a timezone change on initialization.
+- `localWallClock` represents a local calendar time. The package stores wall-clock notifications and reminders and re-schedules those that are still pending after detecting a timezone change on initialization.
 
 Timezone-aware scheduling naturally covers daylight-saving transitions; a device timezone change, not DST alone, is the re-sync trigger.
 
@@ -40,4 +40,4 @@ Every local payload is encoded as JSON with a notification source. Foreground ta
 
 ## Persistence and recovery
 
-Persistent reminders are held in `shared_preferences`. Android's native boot receiver restores the platform schedules when the consumer declares it. On normal application startup, the package additionally reschedules persisted reminders as a backup. It cannot run Dart code at boot or detect a permission revocation while the app is closed.
+Persistent reminders are held in `shared_preferences`. Android's native boot receiver restores the platform schedules when the consumer declares it. On normal application startup, the package additionally reschedules persisted reminders as a backup. A reminder that cannot be restored is logged and kept for the next attempt, so it never blocks initialization. It cannot run Dart code at boot or detect a permission revocation while the app is closed.

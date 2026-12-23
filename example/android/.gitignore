@@ -15,6 +15,9 @@ build/
 pubspec.lock
 
 # Android
+/.kotlin/
+/local.properties
+GeneratedPluginRegistrant.java
 **/android/.gradle/
 **/android/captures/
 **/android/gradlew

@@ -16,3 +16,4 @@ export 'notifications/domain/entities/routing_event.dart';
 export 'notifications/domain/entities/scheduled_notification.dart';
 export 'notifications/domain/failures/notification_failure.dart';
 export 'notifications/presentation/notification_service.dart';
+export 'notifications/presentation/dialogs/i_permission_dialog.dart';

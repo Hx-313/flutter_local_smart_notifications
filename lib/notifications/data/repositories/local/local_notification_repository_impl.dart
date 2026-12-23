@@ -153,6 +153,7 @@ class LocalNotificationRepositoryImpl implements ILocalNotificationRepository {
         importance: _mapImportance(channel.importance),
         priority: Priority.high,
         playSound: !payload.silent && channel.playSound,
+        silent: payload.silent,
         sound: androidSound,
         enableVibration: channel.enableVibration,
         vibrationPattern: channel.vibrationPattern != null

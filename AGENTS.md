@@ -14,7 +14,7 @@ The stable public entry point is `lib/flutter_local_smart_notifications.dart`; d
 - Do not silently downgrade an exact alarm to inexact scheduling.
 - Treat `localWallClock` and `absoluteInstant` schedules differently when a device timezone changes.
 - Background notification callbacks cannot use singleton/in-memory state. Persist the routing event and deliver it at the next initialization.
-- Do not add a package-owned Android manifest. Update `docs/SETUP.md` when an upstream native requirement changes.
+- Do not add a package-owned Android manifest. Update `doc/SETUP.md` when an upstream native requirement changes.
 
 ## Development workflow
 
@@ -31,6 +31,6 @@ Add a focused regression test for non-trivial behavior. Keep production code und
 
 ## Documentation and platform work
 
-When modifying scheduling, permissions, setup, or capability limits, update `README.md`, `docs/SETUP.md`, and/or `docs/ARCHITECTURE.md` in the same change. Test Android API 31, 33, 34, and 35+ for permission and exact-alarm behavior before release.
+When modifying scheduling, permissions, setup, or capability limits, update `README.md`, `doc/SETUP.md`, and/or `doc/ARCHITECTURE.md` in the same change. Test Android API 31, 33, 34, and 35+ for permission and exact-alarm behavior before release.
 
 `AGENTS.md` is shared project guidance. The similarly named local agent-state files and directories are ignored in `.gitignore`; do not put durable repository instructions there.

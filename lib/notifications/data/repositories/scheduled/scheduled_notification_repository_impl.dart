@@ -1,11 +1,6 @@
-// ignore_for_file: unused_field
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     hide RepeatInterval;
-import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
-import 'package:timezone/timezone.dart' as tz;
 
 import '../../../core/config/notification_channel_config.dart';
 import '../../../core/config/notification_config.dart';
@@ -14,46 +9,72 @@ import '../../../domain/entities/routing_event.dart';
 import '../../../domain/entities/scheduled_notification.dart';
 import '../../../domain/failures/notification_failure.dart';
 import '../../../domain/repositories/i_notification_logger.dart';
+import '../../../domain/repositories/i_notification_storage.dart';
 import '../../../domain/repositories/i_permission_repository.dart';
 import '../../../domain/repositories/i_scheduled_notification_repository.dart';
 import '../../routing/notification_response_codec.dart';
+import '../../timezone/local_timezone.dart';
 
 class ScheduledNotificationRepositoryImpl
     implements IScheduledNotificationRepository {
   final FlutterLocalNotificationsPlugin _plugin;
   final NotificationConfig _config;
+  final INotificationStorage _storage;
   final INotificationLogger _logger;
   final IPermissionRepository _permissions;
 
-  bool _timezoneInitialized = false;
-
   ScheduledNotificationRepositoryImpl({
     required this._config,
+    required this._storage,
     required this._logger,
     required this._plugin,
     required this._permissions,
   });
 
   @override
-  Future<NotificationResult<void>> initialize() async {
+  Future<NotificationResult<void>> restore({
+    required bool timezoneChanged,
+  }) async {
+    if (!timezoneChanged) return const NotificationSuccess(null);
     try {
-      await _initTimezoneIfNeeded();
+      final stored = await _storage.getWallClockSchedules();
+      if (stored.isFailure) {
+        return NotificationFailureResult(stored.failureOrNull!);
+      }
+      final pendingIds = await _ownPendingIds();
+      for (final notification in stored.valueOrNull!) {
+        final id = notification.payload.id;
+        if (!pendingIds.contains(id)) {
+          // Already delivered or cancelled; do not bring it back.
+          await _storage.removeWallClockSchedule(id);
+          continue;
+        }
+        final result = await schedule(notification);
+        if (result.isFailure) {
+          _logger.warning(
+            'Could not move notification $id to the new timezone: '
+            '${result.failureOrNull}',
+          );
+        }
+      }
       return const NotificationSuccess(null);
     } catch (e, s) {
-      _logger.error('Failed to initialize timezone', e, s);
       return NotificationFailureResult(
-        ProviderInitializationFailure('Timezone init failed', e, s),
+        SchedulingFailure('Restoring schedules failed', e, s),
       );
     }
   }
 
-  Future<void> _initTimezoneIfNeeded() async {
-    if (_timezoneInitialized) return;
-    tz_data.initializeTimeZones();
-    final timezone = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(timezone.identifier));
-    _timezoneInitialized = true;
-    _logger.info('Timezone initialized: $timezone');
+  /// Pending identifiers created through [schedule], excluding reminders and
+  /// notifications the app scheduled without this package.
+  Future<Set<int>> _ownPendingIds() async {
+    final pending = await _plugin.pendingNotificationRequests();
+    return {
+      for (final request in pending)
+        if (decodeNotificationResponsePayload(request.payload)?.source ==
+            NotificationSource.scheduled)
+          request.id,
+    };
   }
 
   @override
@@ -61,8 +82,6 @@ class ScheduledNotificationRepositoryImpl
     ScheduledNotification notification,
   ) async {
     try {
-      await _initTimezoneIfNeeded();
-
       final channel = _config.getChannel(notification.payload.channelId);
       if (channel == null) {
         return NotificationFailureResult(
@@ -107,7 +126,7 @@ class ScheduledNotificationRepositoryImpl
         );
       }
 
-      final scheduledTz = _toTimezone(
+      final scheduledTz = resolveScheduledTime(
         notification.scheduledTime,
         notification.semantics,
       );
@@ -137,6 +156,13 @@ class ScheduledNotificationRepositoryImpl
         ),
       );
 
+      final id = notification.payload.id;
+      final stored =
+          notification.semantics == NotificationScheduleSemantics.localWallClock
+          ? await _storage.saveWallClockSchedule(notification)
+          : await _storage.removeWallClockSchedule(id);
+      if (stored.isFailure) return stored;
+
       _logger.info(
         'Scheduled notification: ${notification.payload.id} for $scheduledTz',
       );
@@ -149,31 +175,11 @@ class ScheduledNotificationRepositoryImpl
     }
   }
 
-  tz.TZDateTime _toTimezone(
-    DateTime value,
-    NotificationScheduleSemantics semantics,
-  ) {
-    if (semantics == NotificationScheduleSemantics.absoluteInstant) {
-      return tz.TZDateTime.from(value, tz.local);
-    }
-    return tz.TZDateTime(
-      tz.local,
-      value.year,
-      value.month,
-      value.day,
-      value.hour,
-      value.minute,
-      value.second,
-      value.millisecond,
-      value.microsecond,
-    );
-  }
-
   @override
   Future<NotificationResult<void>> cancel(int id) async {
     try {
       await _plugin.cancel(id: id);
-      return const NotificationSuccess(null);
+      return await _storage.removeWallClockSchedule(id);
     } catch (e, s) {
       return NotificationFailureResult(UnknownFailure('Cancel failed', e, s));
     }
@@ -182,8 +188,10 @@ class ScheduledNotificationRepositoryImpl
   @override
   Future<NotificationResult<void>> cancelAll() async {
     try {
-      await _plugin.cancelAll();
-      return const NotificationSuccess(null);
+      for (final id in await _ownPendingIds()) {
+        await _plugin.cancel(id: id);
+      }
+      return await _storage.clearWallClockSchedules();
     } catch (e, s) {
       return NotificationFailureResult(
         UnknownFailure('CancelAll failed', e, s),
@@ -221,6 +229,7 @@ class ScheduledNotificationRepositoryImpl
       importance: _mapImportance(channel.importance),
       priority: Priority.high,
       playSound: !notification.payload.silent && channel.playSound,
+      silent: notification.payload.silent,
       sound: androidSound,
       enableVibration: channel.enableVibration,
       vibrationPattern: channel.vibrationPattern != null

@@ -246,7 +246,13 @@ class PermissionRepositoryImpl implements IPermissionRepository {
   Future<NotificationResult<NotificationPermissionStatus>> _recordDenial(
     NotificationPermissionStatus status,
   ) async {
-    final incremented = await _storage.incrementDenialCount();
+    // Android reports a permanent denial only from the request itself; later
+    // status checks just say "denied". Persist it through the denial count.
+    final incremented = await _storage.incrementDenialCount(
+      atLeast: status is PermissionPermanentlyDenied
+          ? _config.permissionConfig.denialsBeforeSettings
+          : 1,
+    );
     if (incremented.isFailure) {
       return NotificationFailureResult(incremented.failureOrNull!);
     }

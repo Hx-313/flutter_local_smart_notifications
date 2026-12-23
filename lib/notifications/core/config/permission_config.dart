@@ -43,8 +43,7 @@ class PermissionConfig {
   const PermissionConfig({
     this.autoRequestOnInit = false,
     this.dialogTitle = 'Enable Notifications',
-    this.dialogMessage =
-        'Notifications help you stay updated with important alerts and reminders.',
+    this.dialogMessage = 'Notifications help you stay updated with important alerts and reminders.',
     this.openSettingsLabel = 'Open Settings',
     this.notNowLabel = 'Not Now',
     this.requestCriticalAlert = false,

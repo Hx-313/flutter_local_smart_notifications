@@ -1,3 +1,41 @@
+## 0.3.0
+
+### Fixed
+
+- Initialize on devices that report a legacy timezone alias such as
+  `Asia/Calcutta`, `Europe/Kiev`, or `UTC`. Previously every operation failed.
+- Keep initializing when a persisted reminder cannot be restored, for example
+  after exact-alarm access was revoked or its channel was removed. The reminder
+  is logged and retried on the next initialization.
+- Skip malformed persisted records instead of failing initialization.
+- Preserve the moment of a persisted `absoluteInstant` reminder when the device
+  timezone changes.
+- Move `localWallClock` scheduled notifications to the new device timezone on
+  the next initialization. Previously only reminders were moved.
+- `cancelAllScheduled` no longer removes reminders.
+- Honor `NotificationPayload.silent` on Android 8+ and for reminders.
+- Deliver background routing events that were written while the app was running.
+- Offer system settings after Android reports a permanent denial.
+- Do not count expired reminders against `maxActiveReminders`.
+
+### Changed
+
+- iOS reminders use the time-sensitive interruption level. The critical level is
+  used only with `PermissionConfig(requestCriticalAlert: true)`.
+- `cancelAllScheduled` cancels pending notifications only; notifications that
+  are already visible stay visible.
+- `cancelAll` also clears visible notifications when `localInstant` is disabled.
+- Require Dart `3.13.0` or newer, which Flutter `3.50.0` already includes.
+- Upgrade `flutter_local_notifications` to `^23.2.0`, `permission_handler` to
+  `^13.1.1`, `app_settings` to `^9.1.0`, and `material_ui` to `^1.14.0`.
+- Document Swift Package Manager setup for iOS, which `app_settings` requires,
+  and the Gradle, AGP, and Kotlin versions required by Flutter 3.50.
+
+### Added
+
+- Export `IPermissionDialog`, so a custom permission dialog no longer needs an
+  internal import.
+
 ## 0.2.0
 
 ### Changed

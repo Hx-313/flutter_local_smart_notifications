@@ -1,9 +1,10 @@
 // lib/services/notifications/domain/repositories/i_notification_storage.dart
-// DOMAIN | Storage interface for tokens, reminders, pending notifications
+// DOMAIN | Storage interface for reminders, schedules, permissions, routing
 
 import '../entities/reminder_notification.dart';
 import '../entities/notification_result.dart';
 import '../entities/routing_event.dart';
+import '../entities/scheduled_notification.dart';
 
 abstract interface class INotificationStorage {
   // Pending Reminders (for reboot survival)
@@ -13,10 +14,19 @@ abstract interface class INotificationStorage {
   Future<NotificationResult<void>> removeReminder(int id);
   Future<NotificationResult<void>> clearAllReminders();
 
+  // Wall-clock schedules (for timezone changes)
+  Future<NotificationResult<void>> saveWallClockSchedule(
+    ScheduledNotification notification,
+  );
+  Future<NotificationResult<List<ScheduledNotification>>>
+  getWallClockSchedules();
+  Future<NotificationResult<void>> removeWallClockSchedule(int id);
+  Future<NotificationResult<void>> clearWallClockSchedules();
+
   // Permission tracking
   Future<NotificationResult<void>> savePermissionAsked(bool asked);
   Future<NotificationResult<bool>> hasPermissionBeenAsked();
-  Future<NotificationResult<void>> incrementDenialCount();
+  Future<NotificationResult<void>> incrementDenialCount({int atLeast = 1});
   Future<NotificationResult<void>> resetDenialCount();
   Future<NotificationResult<int>> getDenialCount();
   Future<NotificationResult<bool>> shouldShowPermissionDialog({

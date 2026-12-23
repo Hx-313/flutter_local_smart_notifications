@@ -22,8 +22,8 @@ Complete the consumer Android/iOS setup in the package's [`doc/SETUP.md`](../doc
 | Screen | Cases |
 | --- | --- |
 | Test matrix | Public payload, action, schedule, reminder, configuration, recurrence, and timezone-semantic round trips |
-| Instant | Basic, actions, silent/sound/image fields, cancel by ID, cancel all |
+| Instant | Basic, actions, silent/sound fields, cancel by ID, cancel all |
 | Scheduling | One-shot absolute inexact, one-shot absolute exact, daily/weekly/monthly/yearly recurrence, local wall clock, past-time rejection, pending IDs, cancellation |
-| Reminders | Instant, scheduled exact, local wall clock, persistent, looping sound, timeout, actions, full-screen policy, cancellation |
+| Reminders | Instant, scheduled exact, local wall clock, persistent, timeout, actions, full-screen policy, cancellation |
 
 The matrix tab is deterministic and safe to run in widget tests. The other tabs intentionally call the real platform runtime so they should be exercised on Android API 31, 33, 34, 35+, and iOS as described in the setup documentation.

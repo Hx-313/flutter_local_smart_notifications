@@ -39,7 +39,12 @@ class ScheduleReminderUseCase {
       return NotificationFailureResult(allReminders.failureOrNull!);
     }
 
-    final reminders = allReminders.valueOrNull!;
+    // A delivered reminder stays active until its timeout removes it.
+    final now = DateTime.now();
+    final reminders = allReminders.valueOrNull!.where((existing) {
+      final time = existing.scheduledTime;
+      return time == null || time.add(existing.timeout).isAfter(now);
+    }).toList();
     final replacesExisting = reminders.any(
       (existing) => existing.payload.id == reminder.payload.id,
     );

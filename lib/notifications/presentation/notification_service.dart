@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_local_smart_notifications/notifications/domain/entities/notification_payload.dart';
 
 import '../core/config/notification_config.dart';
+import '../domain/entities/notification_payload.dart';
 import '../domain/entities/notification_result.dart';
 import '../domain/entities/permission_status.dart';
 import '../domain/entities/reminder_notification.dart';
@@ -349,7 +349,9 @@ class NotificationService with WidgetsBindingObserver {
     return _factory!.scheduledRepo.cancel(id);
   }
 
-  /// Cancels all scheduled notifications.
+  /// Cancels all pending scheduled notifications.
+  ///
+  /// Reminders and notifications that are already visible are kept.
   Future<NotificationResult<void>> cancelAllScheduled() async {
     final failure = _precondition<void>(NotificationFeature.localScheduled);
     if (failure != null) return failure;
@@ -415,10 +417,8 @@ class NotificationService with WidgetsBindingObserver {
   Future<NotificationResult<void>> cancelAll() async {
     final failure = _precondition<void>();
     if (failure != null) return failure;
-    if (_localEnabled) {
-      final result = await _factory!.localRepo.cancelAll();
-      if (result.isFailure) return result;
-    }
+    final result = await _factory!.localRepo.cancelAll();
+    if (result.isFailure) return result;
     if (_scheduledEnabled) {
       final result = await _factory!.scheduledRepo.cancelAll();
       if (result.isFailure) return result;

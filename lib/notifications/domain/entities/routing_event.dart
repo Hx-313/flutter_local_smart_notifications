@@ -21,10 +21,10 @@ enum NotificationInteraction {
   /// The user selected a notification action.
   action,
 
-  /// The notification was dismissed.
+  /// The notification was dismissed. Reserved; not emitted yet.
   dismiss,
 
-  /// The notification expired after its timeout.
+  /// The notification expired after its timeout. Reserved; not emitted yet.
   timeout,
 }
 

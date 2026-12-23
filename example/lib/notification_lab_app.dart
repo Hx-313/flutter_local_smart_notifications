@@ -496,8 +496,7 @@ class _TestMatrixState extends State<_TestMatrix> {
         const _SectionIntro(
           eyebrow: 'PUBLIC API VERIFICATION',
           title: 'Run the capability matrix',
-          description:
-              'These checks exercise public entities and app configuration without creating real alarms. Use the other tabs for device-backed delivery tests.',
+          description: 'These checks exercise public entities and app configuration without creating real alarms. Use the other tabs for device-backed delivery tests.',
         ),
         FilledButton.icon(
           key: const Key('run-matrix'),
@@ -524,8 +523,7 @@ class _TestMatrixState extends State<_TestMatrix> {
         const _InfoCard(
           icon: Icons.phone_android,
           title: 'Device test checklist',
-          body:
-              'On Android, validate API 31, 33, 34, and 35+: permission denial, exact-alarm refusal, reboot restoration, timezone changes, notification taps, and action taps. On iOS, validate settings return and the 64-pending limit.',
+          body: 'On Android, validate API 31, 33, 34, and 35+: permission denial, exact-alarm refusal, reboot restoration, timezone changes, notification taps, and action taps. On iOS, validate settings return and the 64-pending limit.',
         ),
       ],
     );
@@ -566,8 +564,7 @@ class _InstantPage extends StatelessWidget {
         const _SectionIntro(
           eyebrow: 'LOCAL INSTANT',
           title: 'Instant notifications',
-          description:
-              'Fire immediately on a physical device. Tap notifications to observe onRoutingEvent in the activity feed.',
+          description: 'Fire immediately on a physical device. Tap notifications to observe onRoutingEvent in the activity feed.',
         ),
         _CaseCard(
           title: 'Basic alert',
@@ -670,8 +667,7 @@ class _SchedulingPage extends StatelessWidget {
         const _SectionIntro(
           eyebrow: 'LOCAL SCHEDULED',
           title: 'Time, recurrence, and timezone semantics',
-          description:
-              'Each schedule below is future-dated. Exact cases require the Android special access grant and never silently downgrade.',
+          description: 'Each schedule below is future-dated. Exact cases require the Android special access grant and never silently downgrade.',
         ),
         _CaseCard(
           title: 'One-shot · absolute · inexact',
@@ -709,8 +705,7 @@ class _SchedulingPage extends StatelessWidget {
         ),
         _CaseCard(
           title: 'Daily · local wall clock',
-          description:
-              'Every day at the local calendar time; resyncs after timezone changes.',
+          description: 'Every day at the local calendar time; resyncs after timezone changes.',
           tags: const ['daily', 'localWallClock'],
           buttonKey: 'schedule-daily',
           onPressed: () => onRun(
@@ -816,8 +811,7 @@ class _SchedulingPage extends StatelessWidget {
         ),
         _CaseCard(
           title: 'Cancel all schedules',
-          description:
-              'Remove every scheduled notification while leaving other app state intact.',
+          description: 'Remove every scheduled notification while leaving other app state intact.',
           tags: const ['cancelAllScheduled'],
           buttonKey: 'schedule-cancel-all',
           onPressed: () => onRun(
@@ -875,8 +869,7 @@ class _RemindersPage extends StatelessWidget {
         const _SectionIntro(
           eyebrow: 'PERSISTENT REMINDERS',
           title: 'High-priority alert behavior',
-          description:
-              'Reminders can be instant or scheduled, with explicit timeout, action, and full-screen policy.',
+          description: 'Reminders can be instant or scheduled, with explicit timeout, action, and full-screen policy.',
         ),
         _CaseCard(
           title: 'Instant persistent reminder',
@@ -893,8 +886,7 @@ class _RemindersPage extends StatelessWidget {
         ),
         _CaseCard(
           title: 'Scheduled exact reminder',
-          description:
-              'Future reminder that requires exact-alarm access when exactTiming is true.',
+          description: 'Future reminder that requires exact-alarm access when exactTiming is true.',
           tags: const ['scheduled', 'exactTiming', 'absoluteInstant'],
           buttonKey: 'reminder-exact',
           onPressed: () => onRun(
@@ -911,8 +903,7 @@ class _RemindersPage extends StatelessWidget {
         ),
         _CaseCard(
           title: 'Local wall-clock reminder',
-          description:
-              'Scheduled reminder that is re-synced after a device timezone change.',
+          description: 'Scheduled reminder that is re-synced after a device timezone change.',
           tags: const ['scheduled', 'localWallClock', 'reboot-safe'],
           buttonKey: 'reminder-wall-clock',
           onPressed: () => onRun(
@@ -929,8 +920,7 @@ class _RemindersPage extends StatelessWidget {
         ),
         _CaseCard(
           title: 'Full-screen intent policy',
-          description:
-              'Exercises the explicit fullScreenIntent flag for alarm-like experiences.',
+          description: 'Exercises the explicit fullScreenIntent flag for alarm-like experiences.',
           tags: const ['fullScreenIntent'],
           buttonKey: 'reminder-full-screen',
           onPressed: () => onRun(

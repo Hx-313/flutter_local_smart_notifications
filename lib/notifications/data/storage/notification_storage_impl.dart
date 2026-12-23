@@ -1,16 +1,18 @@
-// ignore_for_file: override_on_non_overriding_member
-
 import 'dart:convert';
+import 'dart:math';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/entities/notification_result.dart';
 import '../../domain/entities/reminder_notification.dart';
 import '../../domain/entities/routing_event.dart';
+import '../../domain/entities/scheduled_notification.dart';
 import '../../domain/failures/notification_failure.dart';
 import '../../domain/repositories/i_notification_storage.dart';
 
 class NotificationStorageImpl implements INotificationStorage {
   static const _remindersKey = 'ns_reminders';
+  static const _wallClockSchedulesKey = 'ns_wall_clock_schedules';
   static const _permissionAskedKey = 'ns_permission_asked';
   static const _denialCountKey = 'ns_denial_count';
   static const _permissionDialogAtKey = 'ns_permission_dialog_at';
@@ -27,25 +29,19 @@ class NotificationStorageImpl implements INotificationStorage {
   @override
   Future<NotificationResult<void>> saveReminder(
     ReminderNotification reminder,
-  ) async {
-    try {
-      final prefs = await _preferences;
-      final reminders = await _getRemindersMap();
-      reminders[reminder.payload.id.toString()] = reminder.toMap();
-      await prefs.setString(_remindersKey, jsonEncode(reminders));
-      return const NotificationSuccess(null);
-    } catch (e, s) {
-      return NotificationFailureResult(
-        StorageWriteFailure('Failed to save reminder', e, s),
-      );
-    }
-  }
+  ) => _write(
+    'Failed to save reminder',
+    (prefs) => _updateRecords(
+      prefs,
+      _remindersKey,
+      (records) => records['${reminder.payload.id}'] = reminder.toMap(),
+    ),
+  );
 
   @override
   Future<NotificationResult<ReminderNotification?>> getReminder(int id) async {
     try {
-      final reminders = await _getRemindersMap();
-      final data = reminders[id.toString()];
+      final data = _records(await _preferences, _remindersKey)['$id'];
       if (data == null) return const NotificationSuccess(null);
       return NotificationSuccess(ReminderNotification.fromMap(data));
     } catch (e, s) {
@@ -59,11 +55,13 @@ class NotificationStorageImpl implements INotificationStorage {
   Future<NotificationResult<List<ReminderNotification>>>
   getAllReminders() async {
     try {
-      final reminders = await _getRemindersMap();
-      final list = reminders.values
-          .map((data) => ReminderNotification.fromMap(data))
-          .toList();
-      return NotificationSuccess(list);
+      final records = _records(await _preferences, _remindersKey);
+      return NotificationSuccess(
+        _decodeValid(
+          records.values,
+          (data) => ReminderNotification.fromMap(data as Map<String, dynamic>),
+        ),
+      );
     } catch (e, s) {
       return NotificationFailureResult(
         StorageReadFailure('Failed to read reminders', e, s),
@@ -72,32 +70,66 @@ class NotificationStorageImpl implements INotificationStorage {
   }
 
   @override
-  Future<NotificationResult<void>> removeReminder(int id) async {
+  Future<NotificationResult<void>> removeReminder(int id) => _write(
+    'Failed to remove reminder',
+    (prefs) => _updateRecords(
+      prefs,
+      _remindersKey,
+      (records) => records.remove('$id'),
+    ),
+  );
+
+  @override
+  Future<NotificationResult<void>> clearAllReminders() => _write(
+    'Failed to clear reminders',
+    (prefs) => prefs.remove(_remindersKey),
+  );
+
+  @override
+  Future<NotificationResult<void>> saveWallClockSchedule(
+    ScheduledNotification notification,
+  ) => _write(
+    'Failed to save schedule',
+    (prefs) => _updateRecords(
+      prefs,
+      _wallClockSchedulesKey,
+      (records) => records['${notification.payload.id}'] = notification.toMap(),
+    ),
+  );
+
+  @override
+  Future<NotificationResult<List<ScheduledNotification>>>
+  getWallClockSchedules() async {
     try {
-      final prefs = await _preferences;
-      final reminders = await _getRemindersMap();
-      reminders.remove(id.toString());
-      await prefs.setString(_remindersKey, jsonEncode(reminders));
-      return const NotificationSuccess(null);
+      final records = _records(await _preferences, _wallClockSchedulesKey);
+      return NotificationSuccess(
+        _decodeValid(
+          records.values,
+          (data) => ScheduledNotification.fromMap(data as Map<String, dynamic>),
+        ),
+      );
     } catch (e, s) {
       return NotificationFailureResult(
-        StorageWriteFailure('Failed to remove reminder', e, s),
+        StorageReadFailure('Failed to read schedules', e, s),
       );
     }
   }
 
   @override
-  Future<NotificationResult<void>> clearAllReminders() async {
-    try {
-      final prefs = await _preferences;
-      await prefs.remove(_remindersKey);
-      return const NotificationSuccess(null);
-    } catch (e, s) {
-      return NotificationFailureResult(
-        StorageWriteFailure('Failed to clear reminders', e, s),
-      );
-    }
-  }
+  Future<NotificationResult<void>> removeWallClockSchedule(int id) => _write(
+    'Failed to remove schedule',
+    (prefs) => _updateRecords(
+      prefs,
+      _wallClockSchedulesKey,
+      (records) => records.remove('$id'),
+    ),
+  );
+
+  @override
+  Future<NotificationResult<void>> clearWallClockSchedules() => _write(
+    'Failed to clear schedules',
+    (prefs) => prefs.remove(_wallClockSchedulesKey),
+  );
 
   @override
   Future<NotificationResult<void>> savePermissionAsked(bool asked) async {
@@ -125,11 +157,13 @@ class NotificationStorageImpl implements INotificationStorage {
   }
 
   @override
-  Future<NotificationResult<void>> incrementDenialCount() async {
+  Future<NotificationResult<void>> incrementDenialCount({
+    int atLeast = 1,
+  }) async {
     try {
       final prefs = await _preferences;
       final current = prefs.getInt(_denialCountKey) ?? 0;
-      await prefs.setInt(_denialCountKey, current + 1);
+      await prefs.setInt(_denialCountKey, max(current + 1, atLeast));
       return const NotificationSuccess(null);
     } catch (e, s) {
       return NotificationFailureResult(
@@ -204,6 +238,7 @@ class NotificationStorageImpl implements INotificationStorage {
   ) async {
     try {
       final prefs = await _preferences;
+      await prefs.reload(); // Another isolate may have changed the events.
       final events = prefs.getStringList(_pendingRoutingEventsKey) ?? [];
       events.add(jsonEncode(event.toMap()));
       await prefs.setStringList(_pendingRoutingEventsKey, events);
@@ -220,14 +255,14 @@ class NotificationStorageImpl implements INotificationStorage {
   consumePendingRoutingEvents() async {
     try {
       final prefs = await _preferences;
+      await prefs.reload(); // The background isolate writes these events.
       final encoded = prefs.getStringList(_pendingRoutingEventsKey) ?? [];
-      final events = encoded
-          .map(
-            (item) => RoutingEvent.fromMap(
-              Map<String, dynamic>.from(jsonDecode(item) as Map),
-            ),
-          )
-          .toList();
+      final events = _decodeValid(
+        encoded,
+        (item) => RoutingEvent.fromMap(
+          Map<String, dynamic>.from(jsonDecode(item) as Map),
+        ),
+      );
       await prefs.remove(_pendingRoutingEventsKey);
       return NotificationSuccess(events);
     } catch (e, s) {
@@ -264,10 +299,47 @@ class NotificationStorageImpl implements INotificationStorage {
     }
   }
 
-  Future<Map<String, dynamic>> _getRemindersMap() async {
-    final prefs = await _preferences;
-    final json = prefs.getString(_remindersKey);
+  Future<NotificationResult<void>> _write(
+    String failureMessage,
+    Future<void> Function(SharedPreferences prefs) write,
+  ) async {
+    try {
+      await write(await _preferences);
+      return const NotificationSuccess(null);
+    } catch (e, s) {
+      return NotificationFailureResult(
+        StorageWriteFailure(failureMessage, e, s),
+      );
+    }
+  }
+
+  Map<String, dynamic> _records(SharedPreferences prefs, String key) {
+    final json = prefs.getString(key);
     if (json == null) return {};
-    return Map<String, dynamic>.from(jsonDecode(json));
+    return Map<String, dynamic>.from(jsonDecode(json) as Map);
+  }
+
+  Future<void> _updateRecords(
+    SharedPreferences prefs,
+    String key,
+    void Function(Map<String, dynamic> records) update,
+  ) async {
+    final records = _records(prefs, key);
+    update(records);
+    await prefs.setString(key, jsonEncode(records));
+  }
+
+  /// Decodes [items], dropping malformed ones so that a single corrupt record
+  /// cannot make every other record unreadable.
+  List<T> _decodeValid<S, T>(Iterable<S> items, T Function(S item) decode) {
+    final decoded = <T>[];
+    for (final item in items) {
+      try {
+        decoded.add(decode(item));
+      } catch (_) {
+        // Skip the malformed record.
+      }
+    }
+    return decoded;
   }
 }

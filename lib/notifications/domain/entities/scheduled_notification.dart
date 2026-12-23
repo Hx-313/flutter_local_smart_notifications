@@ -2,6 +2,7 @@
 // DOMAIN | Scheduled notification entity
 
 import 'notification_payload.dart';
+import 'scheduled_time_codec.dart';
 
 /// Recurrence interval for a scheduled notification.
 enum RepeatInterval {
@@ -66,7 +67,7 @@ class ScheduledNotification {
   /// Serializes this schedule to a map accepted by [fromMap].
   Map<String, dynamic> toMap() => {
     'payload': payload.toMap(),
-    'scheduledTime': scheduledTime.toIso8601String(),
+    'scheduledTime': encodeScheduledTime(scheduledTime, semantics),
     'repeatInterval': repeatInterval.index,
     'allowWhileIdle': allowWhileIdle,
     'exactTiming': exactTiming,
@@ -79,13 +80,19 @@ class ScheduledNotification {
         payload: NotificationPayload.fromMap(
           map['payload'] as Map<String, dynamic>,
         ),
-        scheduledTime: DateTime.parse(map['scheduledTime'] as String),
+        scheduledTime: decodeScheduledTime(
+          map['scheduledTime'] as String,
+          _semanticsOf(map),
+        ),
         repeatInterval: RepeatInterval.values[map['repeatInterval'] as int],
         allowWhileIdle: map['allowWhileIdle'] as bool? ?? true,
         exactTiming: map['exactTiming'] as bool? ?? false,
-        semantics: NotificationScheduleSemantics.values.firstWhere(
-          (value) => value.name == map['semantics'],
-          orElse: () => NotificationScheduleSemantics.absoluteInstant,
-        ),
+        semantics: _semanticsOf(map),
       );
 }
+
+NotificationScheduleSemantics _semanticsOf(Map<String, dynamic> map) =>
+    NotificationScheduleSemantics.values.firstWhere(
+      (value) => value.name == map['semantics'],
+      orElse: () => NotificationScheduleSemantics.absoluteInstant,
+    );

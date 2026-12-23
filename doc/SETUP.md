@@ -50,7 +50,7 @@ The boot receiver lets Android restore scheduled work after a restart. Dart cann
 
 ## Android Gradle
 
-`flutter_local_notifications` 23.x requires compile SDK 37 or newer and Java 17/desugaring configuration. In `android/app/build.gradle.kts`:
+`flutter_local_notifications` 23.x requires compile SDK 37 or newer and Java 17/desugaring configuration. Flutter 3.50 rejects builds below Gradle 9.3.1, Android Gradle Plugin 9.1.1, or Kotlin 2.4.10; set these in `gradle-wrapper.properties` and `settings.gradle.kts`. In `android/app/build.gradle.kts`:
 
 ```kotlin
 android {
@@ -80,14 +80,11 @@ For Groovy projects, use the equivalent `coreLibraryDesugaringEnabled true` sett
 
 ## iOS
 
-Enable only the notifications macro for `permission_handler` in the consumer `ios/Podfile`. Inside the existing `post_install` target/configuration loop:
+Build the app with Swift Package Manager. `app_settings` 8 and newer no longer ships a podspec, so a CocoaPods-only project cannot resolve this package's dependencies.
 
-```ruby
-config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
-config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] << 'PERMISSION_NOTIFICATIONS=1'
-```
+With Swift Package Manager, `permission_handler` compiles in the notifications permission by default. No Podfile macro and no `Info.plist` usage-description key is required. Add custom sounds to the iOS app target and list their file names in `soundAssets`.
 
-Do not copy the full `permission_handler` macro list: this package uses notifications only. No notification usage-description key is required in `Info.plist`. Add custom sounds to the iOS app target and list their file names in `soundAssets`.
+Reminders use the time-sensitive interruption level. Add the **Time Sensitive Notifications** capability to the app target so that they can break through Focus; without it iOS delivers them as regular alerts. Critical alerts need an entitlement that Apple grants per app. After receiving it, set `PermissionConfig(requestCriticalAlert: true)`, which also raises reminders to the critical level.
 
 iOS permits at most 64 pending notifications. The package uses the lower of `ReminderConfig.maxPendingNotifications` and `64 - iosReservedSlots`; the defaults are 60 and 4 respectively. A capacity problem returns `PlatformLimitExceededFailure` with the platform, cap, current count, and remaining capacity.
 
